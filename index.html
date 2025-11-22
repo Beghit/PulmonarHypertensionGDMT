@@ -1,0 +1,1001 @@
+
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PAH GDMT Tool</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f9fafb; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 0.5rem; }
+    .card { background: #f9fafb; border-radius: 0.5rem; padding: 1rem; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    .section-title { font-size: 1.25rem; font-weight: bold; color: #1f2937; margin-bottom: 0.75rem; }
+    .input { width: 100%; padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.25rem; background: #ffffff; font-size: 1rem; }
+    .input-optional { background: #f3f4f6; }
+    .input:disabled { background: #e5e7eb; }
+    .input-caution { border: 2px solid #eab308; }
+    .input-critical { border: 2px solid #ef4444; }
+    .select { width: 100%; padding: 0.75rem; border: 1px solid #d1d5db; border-radius: 0.25rem; background: #ffffff; font-size: 1rem; }
+    .select-caution { border: 2px solid #eab308; }
+    .select-critical { border: 2px solid #ef4444; }
+    .button { background: #3b82f6; color: white; padding: 0.75rem 1.5rem; border-radius: 0.25rem; cursor: pointer; font-size: 1rem; }
+    .button:hover { background: #2563eb; }
+    .analyze-button { background: #1e40af; color: white; padding: 0.75rem 1.5rem; font-size: 0.875rem; font-weight: 500; border-radius: 0.25rem; }
+    .analyze-button:hover { background: #1e3a8a; }
+    .reset-button { background: #6b7280; color: white; padding: 0.75rem 1.5rem; font-size: 0.875rem; font-weight: 500; border-radius: 0.25rem; }
+    .reset-button:hover { background: #4b5563; }
+    .preset-button { background: #10b981; color: white; padding: 0.75rem 1.5rem; font-size: 0.875rem; font-weight: 500; border-radius: 0.25rem; }
+    .preset-button:hover { background: #059669; }
+    .toggle-button { background: #6b7280; color: white; padding: 0.5rem 1rem; font-size: 0.75rem; border-radius: 0.25rem; cursor: pointer; }
+    .toggle-button:hover { background: #4b5563; }
+    .sticky-analyze { position: sticky; bottom: 0.5rem; z-index: 20; background: #f9fafb; padding: 0.5rem; }
+    .error, .warning-critical, .warning-caution { font-size: 0.75rem; margin-top: 0.25rem; }
+    .error, .warning-critical { color: #dc2626; }
+    .warning-caution { color: #eab308; }
+    .why-link { color: #3b82f6; text-decoration: underline; cursor: pointer; margin-left: 0.25rem; }
+    .explanation { background: #f1f5f9; padding: 0.5rem; border-radius: 0.25rem; font-size: 0.75rem; margin-top: 0.25rem; }
+    .required::after { content: '*'; color: #dc2626; margin-left: 0.25rem; }
+    header { background: linear-gradient(to right, #3b82f6, #1d4ed8); color: white; padding: 0.75rem; text-align: center; position: sticky; top: 0; z-index: 30; }
+    footer { margin-top: 1rem; padding: 0.75rem; text-align: center; background: #f1f5f9; color: #6b7280; font-size: 0.75rem; }
+    footer a { text-decoration: underline; }
+    .recommendation-box { padding: 1rem; border-radius: 0.375rem; margin-bottom: 0.75rem; background: #6b7280; border-left: 4px solid #4b5563; }
+    .recommendation-box p { font-size: 1rem; font-weight: bold; color: #1f2937; padding: 0.5rem; border-left: 4px solid; border-color: inherit; }
+    .recommendation-box.class-i { background: #22c55e; border-left: 4px solid #15803d; }
+    .recommendation-box.class-i p { color: white; }
+    .recommendation-box.class-iia { background: #eab308; border-left: 4px solid #ca8a04; }
+    .recommendation-box.class-iia p { color: white; }
+    .recommendation-box.class-iib { background: #f97316; border-left: 4px solid #d97706; }
+    .recommendation-box.class-iib p { color: white; }
+    .recommendation-box.class-iii { background: #ef4444; border-left: 4px solid #b91c1c; }
+    .recommendation-box.class-iii p { color: white; }
+    .alert-critical { background: #fef2f2; border-left: 4px solid #ef4444; padding: 0.5rem; margin-bottom: 0.5rem; font-size: 0.875rem; }
+    .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); display: flex; justify-content: center; align-items: center; z-index: 50; }
+    .modal-content { background: #fff; padding: 1.5rem; border-radius: 0.5rem; max-width: 500px; width: 90%; }
+    .modal-button { background: #dc2626; color: white; padding: 0.5rem 1rem; border-radius: 0.25rem; cursor: pointer; }
+    .modal-button:hover { background: #b91c1c; }
+    .tooltip { position: relative; }
+    .tooltip:hover .tooltiptext { visibility: visible; opacity: 1; }
+    .tooltiptext { visibility: hidden; opacity: 0; background: #1f2937; color: white; border-radius: 0.25rem; padding: 0.5rem; position: absolute; z-index: 10; bottom: 100%; left: 50%; transform: translateX(-50%); width: 200px; font-size: 0.75rem; transition: opacity 0.3s; }
+    .input-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+    .radio-group { display: flex; gap: 1rem; align-items: center; }
+    .radio-label { display: flex; align-items: center; font-size: 0.875rem; }
+    .radio-input { margin-right: 0.25rem; }
+    .titration-note, .side-effects-note, .next-steps-note { font-size: 0.75rem; color: #f1f5f9; margin-top: 0.25rem; }
+    .next-steps-section { background: #f1f5f9; padding: 0.75rem; border-radius: 0.375rem; margin-top: 0.75rem; }
+    .next-steps-section h3 { font-size: 0.875rem; font-weight: bold; color: #1f2937; margin-bottom: 0.5rem; }
+    .next-steps-section p { font-size: 0.75rem; color: #1f2937; }
+    .risk-label { font-size: 0.875rem; font-weight: bold; color: #1f2937; margin-bottom: 0.5rem; }
+    @media (min-width: 768px) { .input-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 640px) {
+      .container { padding: 0.25rem; }
+      .card { padding: 0.75rem; }
+      .input, .select { padding: 0.5rem; font-size: 0.875rem; }
+      .button, .analyze-button, .reset-button, .preset-button, .toggle-button { padding: 0.5rem 1rem; font-size: 0.75rem; }
+      .input-grid { grid-template-columns: 1fr; }
+      .recommendation-box p { font-size: 0.875rem; }
+      .modal-content { padding: 1rem; }
+      .radio-label { font-size: 0.75rem; }
+      .titration-note, .side-effects-note, .next-steps-note { font-size: 0.65rem; }
+      .next-steps-section h3 { font-size: 0.75rem; }
+      .next-steps-section p { font-size: 0.65rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 class="text-lg font-bold">PAH GDMT Tool</h1>
+  </header>
+  <div class="container">
+    <div id="root"></div>
+  </div>
+  <footer>
+    <p>PAH GDMT Tool v1.0 | Based on <a href="https://www.escardio.org/Guidelines/Clinical-Practice-Guidelines/2022-Pulmonary-Hypertension" target="_blank">ESC/ERS 2022 Guidelines</a></p>
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.23.2/babel.min.js"></script>
+  <script type="text/babel">
+    const { useState, useRef, useEffect } = React;
+
+    const PAHGDMT = () => {
+      const initialInputs = {
+        age: null,
+        meanPulmonaryArterialPressure: null,
+        pulmonaryVascularResistance: null,
+        nyhaClass: '',
+        pulmonaryHypertensionType: '',
+        sixMinuteWalkDistance: null,
+        ntProBnp: null,
+        systolicBloodPressure: null,
+        heartRate: null,
+        rightAtrialPressure: null,
+        cardiacIndex: null,
+        mixedVenousOxygenSaturation: null,
+        vasoreactivity: 'Non-Vasoreactive',
+        operability: 'Inoperable',
+        egfr: null,
+        comorbidities: { liverDisease: false, pregnancy: false }
+      };
+      const [inputs, setInputs] = useState(initialInputs);
+      const [result, setResult] = useState(null);
+      const [validationErrors, setValidationErrors] = useState({});
+      const [riskWarnings, setRiskWarnings] = useState({});
+      const [explanationVisible, setExplanationVisible] = useState(null);
+      const [showDetails, setShowDetails] = useState(false);
+      const [showModal, setShowModal] = useState(false);
+      const resultsSectionRef = useRef(null);
+
+      const presetData = {
+        age: 60,
+        meanPulmonaryArterialPressure: 45,
+        pulmonaryVascularResistance: 5,
+        nyhaClass: 'III',
+        pulmonaryHypertensionType: 'Group 1 PAH (Idiopathic or Drug/Toxin-Induced)',
+        sixMinuteWalkDistance: 300,
+        ntProBnp: 1400,
+        systolicBloodPressure: 120,
+        heartRate: 80,
+        rightAtrialPressure: null,
+        cardiacIndex: null,
+        mixedVenousOxygenSaturation: null,
+        vasoreactivity: 'Non-Vasoreactive',
+        operability: 'Inoperable',
+        egfr: 90,
+        comorbidities: { liverDisease: false, pregnancy: false }
+      };
+
+      const contraindicationsDatabase = {
+        'bosentan': [{ condition: 'liverDisease', reason: 'Contraindicated due to liver disease' }, { condition: 'pregnancy', reason: 'Contraindicated in pregnancy' }],
+        'macitentan': [{ condition: 'pregnancy', reason: 'Contraindicated in pregnancy' }],
+        'ambrisentan': [{ condition: 'pregnancy', reason: 'Contraindicated in pregnancy' }],
+        'riociguat': [{ condition: 'pregnancy', reason: 'Contraindicated in pregnancy' }, { condition: 'egfr', reason: 'Contraindicated in eGFR <15', threshold: 15 }],
+        'epoprostenol': [{ condition: 'age', reason: 'Increased bleeding risk in age >75', threshold: 75 }],
+        'treprostinil': [],
+        'selexipag': [],
+        'sildenafil': [],
+        'tadalafil': [],
+        'calcium channel blockers': [],
+        'warfarin': [],
+        'apixaban': [{ condition: 'egfr', reason: 'Contraindicated in eGFR <15', threshold: 15 }],
+        'pulmonary endarterectomy': [],
+        'beta-blockers': [],
+        'ACE inhibitors': [],
+        'iSGLT2 inhibitors': [],
+        'oxygen therapy': [],
+        'bronchodilators': []
+      };
+
+      const doseAdjustments = {
+        'riociguat': [
+          { egfrMin: 30, dose: '0.5–2.5 mg TID' },
+          { egfrMin: 15, egfrMax: 29, dose: '0.5–1.5 mg TID' },
+          { egfrMin: 0, egfrMax: 14, dose: 'Avoid' }
+        ],
+        'apixaban': [
+          { egfrMin: 30, dose: '5 mg BID' },
+          { egfrMin: 15, egfrMax: 29, dose: '2.5 mg BID' },
+          { egfrMin: 0, egfrMax: 14, dose: 'Avoid' }
+        ]
+      };
+
+      const checkContraindications = (treatment, inputs) => {
+        const checks = contraindicationsDatabase[treatment] || [];
+        const contraindications = [];
+        checks.forEach(check => {
+          if (check.condition === 'age' && inputs.age > check.threshold) {
+            contraindications.push(check.reason);
+          } else if (check.condition === 'egfr' && inputs.egfr < check.threshold) {
+            contraindications.push(check.reason);
+          } else if (inputs.comorbidities[check.condition]) {
+            contraindications.push(check.reason);
+          }
+        });
+        return contraindications.length > 0 ? contraindications.join('; ') : null;
+      };
+
+      const getDoseAdjustment = (treatment, egfr) => {
+        if (!doseAdjustments[treatment] || egfr === null || isNaN(egfr)) return '';
+        const adjustment = doseAdjustments[treatment].find(
+          rule => egfr >= rule.egfrMin && (!rule.egfrMax || egfr <= rule.egfrMax)
+        );
+        return adjustment ? `, ${adjustment.dose}` : '';
+      };
+
+      const validateInput = (id, value) => {
+        if (id === 'age' && (value === null || isNaN(value) || value < 18 || value > 120)) return 'Age must be 18–120 years';
+        if (id === 'meanPulmonaryArterialPressure' && (value === null || isNaN(value) || value < 20 || value > 100)) return 'mPAP must be 20–100 mmHg';
+        if (id === 'pulmonaryVascularResistance' && (value === null || isNaN(value) || value < 0 || value > 50)) return 'PVR must be 0–50 WU';
+        if (id === 'sixMinuteWalkDistance' && (value === null || isNaN(value) || value < 0 || value > 1000)) return '6MWD must be 0–1000 m';
+        if (id === 'ntProBnp' && (value === null || isNaN(value) || value < 0 || value > 10000)) return 'NT-proBNP must be 0–10000 pg/mL';
+        if (id === 'systolicBloodPressure' && (value === null || isNaN(value) || value < 50 || value > 250)) return 'SBP must be 50–250 mmHg';
+        if (id === 'heartRate' && (value === null || isNaN(value) || value < 30 || value > 200)) return 'HR must be 30–200 bpm';
+        if (id === 'rightAtrialPressure' && value !== null && (isNaN(value) || value < 0 || value > 50)) return 'RAP must be 0–50 mmHg';
+        if (id === 'cardiacIndex' && value !== null && (isNaN(value) || value < 0 || value > 10)) return 'CI must be 0–10 L/min/m²';
+        if (id === 'mixedVenousOxygenSaturation' && value !== null && (isNaN(value) || value < 0 || value > 100)) return 'SvO2 must be 0–100%';
+        if (id === 'egfr' && (value === null || isNaN(value) || value < 0 || value > 150)) return 'eGFR must be 0–150 mL/min/1.73m²';
+        if (id === 'nyhaClass' && !['I', 'II', 'III', 'IV'].includes(value)) return 'Select NYHA Class';
+        if (id === 'pulmonaryHypertensionType' && ![
+          'Group 1 PAH (Idiopathic or Drug/Toxin-Induced)',
+          'Pulmonary Arterial Hypertension Due to Left Heart Disease',
+          'Pulmonary Arterial Hypertension Due to Lung Diseases and/or Hypoxia',
+          'Chronic Thromboembolic Pulmonary Hypertension'
+        ].includes(value)) return 'Select PH Type';
+        if (id === 'vasoreactivity' && inputs.pulmonaryHypertensionType === 'Group 1 PAH (Idiopathic or Drug/Toxin-Induced)' && !['Vasoreactive', 'Non-Vasoreactive'].includes(value)) return 'Select Vasoreactivity';
+        if (id === 'operability' && inputs.pulmonaryHypertensionType === 'Chronic Thromboembolic Pulmonary Hypertension' && !['Operable', 'Inoperable'].includes(value)) return 'Select Operability';
+        return null;
+      };
+
+      const checkRiskWarning = (id, value) => {
+        if (id === 'ntProBnp' && value !== null && !isNaN(value)) {
+          if (value > 3000) return { level: 'critical', message: 'Critical: High-risk value', explanation: 'NT-proBNP >3000 pg/mL indicates severe heart failure.' };
+          return null;
+        }
+        if (id === 'sixMinuteWalkDistance' && value !== null && !isNaN(value)) {
+          if (value < 165) return { level: 'critical', message: 'Critical: High-risk value', explanation: '6MWD <165m is associated with poor prognosis.' };
+          if (value <= 320) return { level: 'caution', message: 'Caution: Intermediate-risk value', explanation: '6MWD 165–320m indicates intermediate risk.' };
+          return null;
+        }
+        if (id === 'nyhaClass') {
+          if (value === 'IV') return { level: 'critical', message: 'Critical: High-risk class', explanation: 'NYHA Class IV indicates severe limitation.' };
+          if (value === 'III') return { level: 'caution', message: 'Caution: Intermediate-risk class', explanation: 'NYHA Class III suggests moderate limitation.' };
+          return null;
+        }
+        return null;
+      };
+
+      const calculateRevealRisk = (inputs) => {
+        const { nyhaClass, pulmonaryVascularResistance, systolicBloodPressure, heartRate, sixMinuteWalkDistance, ntProBnp } = inputs;
+        let score = 0;
+        if (nyhaClass === 'III') score += 1;
+        if (nyhaClass === 'IV') score += 2;
+        if (pulmonaryVascularResistance > 10) score += 1;
+        if (systolicBloodPressure < 110) score += 1;
+        if (heartRate > 96) score += 1;
+        if (sixMinuteWalkDistance < 165) score += 2;
+        else if (sixMinuteWalkDistance <= 320) score += 1;
+        if (ntProBnp > 1400) score += 1;
+        return { riskLevel: score < 6 ? 'Low' : score <= 8 ? 'Intermediate' : 'High', score };
+      };
+
+      const calculateComperaRisk = (inputs) => {
+        const { pulmonaryVascularResistance, nyhaClass, sixMinuteWalkDistance, ntProBnp, rightAtrialPressure, cardiacIndex, mixedVenousOxygenSaturation } = inputs;
+        let scores = [];
+        let missingData = false;
+        scores.push(pulmonaryVascularResistance < 3 ? 1 : pulmonaryVascularResistance <= 10 ? 2 : 3);
+        scores.push(nyhaClass === 'I' || nyhaClass === 'II' ? 1 : nyhaClass === 'III' ? 2 : 3);
+        scores.push(sixMinuteWalkDistance > 440 ? 1 : sixMinuteWalkDistance >= 165 ? 2 : 3);
+        scores.push(ntProBnp < 300 ? 1 : ntProBnp <= 1400 ? 2 : 3);
+        if (rightAtrialPressure !== null) scores.push(rightAtrialPressure < 8 ? 1 : rightAtrialPressure <= 14 ? 2 : 3);
+        else missingData = true;
+        if (cardiacIndex !== null) scores.push(cardiacIndex >= 2.5 ? 1 : cardiacIndex >= 2.0 ? 2 : 3);
+        else missingData = true;
+        if (mixedVenousOxygenSaturation !== null) scores.push(mixedVenousOxygenSaturation > 65 ? 1 : mixedVenousOxygenSaturation >= 60 ? 2 : 3);
+        else missingData = true;
+        const avgScore = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+        return {
+          riskLevel: avgScore <= 1.5 ? 'Low' : avgScore <= 2.0 ? 'Intermediate-Low' : avgScore <= 2.5 ? 'Intermediate-High' : 'High',
+          missingData,
+        };
+      };
+
+      const getRecommendationClass = (evidence) => {
+        console.log('Processing evidence:', evidence);
+        if (!evidence || typeof evidence !== 'string') {
+          console.error('Invalid evidence:', evidence);
+          return 'class-iii';
+        }
+        const clean = evidence.trim().toLowerCase();
+        if (clean.startsWith('class i,')) return 'class-i';
+        if (clean.startsWith('class iia,')) return 'class-iia';
+        if (clean.startsWith('class iib,')) return 'class-iib';
+        if (clean.startsWith('class iii,')) return 'class-iii';
+        console.error('Unrecognized evidence:', evidence);
+        return 'class-iii';
+      };
+
+      const calculateRecommendation = (inputs) => {
+        console.log('Calculating recommendation with inputs:', inputs);
+        const validPHTypes = [
+          'Group 1 PAH (Idiopathic or Drug/Toxin-Induced)',
+          'Pulmonary Arterial Hypertension Due to Left Heart Disease',
+          'Pulmonary Arterial Hypertension Due to Lung Diseases and/or Hypoxia',
+          'Chronic Thromboembolic Pulmonary Hypertension'
+        ];
+        if (!inputs.pulmonaryHypertensionType || !validPHTypes.includes(inputs.pulmonaryHypertensionType)) {
+          console.log('Invalid PH Type:', inputs.pulmonaryHypertensionType);
+          setValidationErrors({ pulmonaryHypertensionType: 'Select PH Type' });
+          return {
+            recommendations: [{ treatment: 'Error: Please select a valid PH Type', evidenceLevel: 'N/A' }],
+            riskAssessment: null,
+            contraindications: [],
+            excludedTherapies: [],
+            clinicalAction: 'N/A',
+            followUp: 'N/A',
+            estimatedOutcomes: 'N/A',
+            isPAH: false
+          };
+        }
+
+        const riskApplicablePHTypes = [
+          'Group 1 PAH (Idiopathic or Drug/Toxin-Induced)',
+          'Chronic Thromboembolic Pulmonary Hypertension'
+        ];
+        const errors = {};
+        Object.keys(inputs).forEach(key => {
+          if (key !== 'comorbidities') {
+            const error = validateInput(key, inputs[key]);
+            if (error) errors[key] = error;
+          }
+        });
+        if (Object.keys(errors).length > 0) {
+          console.log('Validation errors:', errors);
+          setValidationErrors(errors);
+          return null;
+        }
+
+        const isRiskApplicable = riskApplicablePHTypes.includes(inputs.pulmonaryHypertensionType);
+        let riskAssessment = null;
+        let riskLevel = 'N/A';
+        if (isRiskApplicable) {
+          const reveal = calculateRevealRisk(inputs);
+          const compera = calculateComperaRisk(inputs);
+          riskLevel = reveal.riskLevel === 'High' || compera.riskLevel === 'High' ? 'High'
+            : reveal.riskLevel === 'Intermediate' || compera.riskLevel.includes('Intermediate') ? 'Intermediate'
+            : 'Low';
+          riskAssessment = {
+            reveal: { score: reveal.score, riskLevel: reveal.riskLevel },
+            compera: { riskLevel: compera.riskLevel, missingData: compera.missingData }
+          };
+        }
+
+        let contraindications = [];
+        let excludedTherapies = [];
+        if (inputs.comorbidities.liverDisease) contraindications.push('Critical: Liver disease may affect therapy choice.');
+        if (inputs.comorbidities.pregnancy) contraindications.push('Critical: Pregnancy contraindicates certain therapies.');
+        if (inputs.ntProBnp > 3000) contraindications.push('Critical: NT-proBNP >3000 pg/mL indicates high risk.');
+        if (inputs.age > 75) contraindications.push('Caution: Increased bleeding risk in age >75.');
+        if (inputs.egfr < 30) contraindications.push('Critical: eGFR <30 affects therapy choice.');
+        const warning = contraindications.join('; ') || 'None';
+
+        const transplantReferral = isRiskApplicable && riskLevel === 'High' && inputs.age < 70 ? 'Refer to transplant center' : '';
+        const transplantNote = transplantReferral ? '; ' + transplantReferral : '';
+
+        const clinicalAction = riskLevel === 'High' ? 'Initiate therapy immediately; urgent specialist referral'
+          : riskLevel === 'Intermediate' ? 'Initiate therapy within 2 weeks; consult specialist'
+          : isRiskApplicable ? 'Initiate therapy within 4 weeks; monitor closely' : 'Optimize underlying condition treatment';
+
+        const followUp = riskLevel === 'High' ? 'Reassess NYHA class, 6MWD, and NT-proBNP in 1 month'
+          : riskLevel === 'Intermediate' ? 'Reassess NYHA class, 6MWD, and NT-proBNP in 3 months'
+          : isRiskApplicable ? 'Reassess NYHA class and 6MWD in 6 months' : 'Follow underlying condition guidelines';
+
+        const estimatedOutcomes = isRiskApplicable
+          ? riskLevel === 'High' ? 'Expected 6MWD improvement: 20–50 m; NYHA class may stabilize; 1-year survival ~70%'
+            : riskLevel === 'Intermediate' ? 'Expected 6MWD improvement: 50–100 m; NYHA class may improve by 1; 1-year survival ~85%'
+            : 'Expected 6MWD improvement: 100–150 m; NYHA class likely to improve; 1-year survival ~95%'
+          : 'Outcomes depend on underlying condition management';
+
+        const recommendationMap = {
+          'Vasoreactive Group 1 PAH': {
+            recommendations: [
+              { 
+                treatment: 'Initiate high-dose calcium channel blockers (e.g., amlodipine 5–20 mg daily)', 
+                evidenceLevel: 'Class I, Level C', 
+                components: ['calcium channel blockers'], 
+                riskLevel: 'Low',
+                sideEffects: 'Side Effects: Edema, hypotension. Monitor: Blood pressure weekly. Red Flags: Severe hypotension; discontinue if occurs.',
+                nextSteps: 'Reassess 3 months; if NYHA class worsens, add bosentan or sildenafil.'
+              },
+              { 
+                treatment: 'Initiate bosentan (125 mg BID) if CCBs fail', 
+                evidenceLevel: 'Class IIa, Level B', 
+                components: ['bosentan'], 
+                riskLevel: 'Intermediate',
+                sideEffects: 'Side Effects: Hepatotoxicity, anemia. Monitor: Monthly LFTs, hemoglobin. Red Flags: LFTs >3x ULN; discontinue and consult specialist.',
+                nextSteps: 'Reassess 3 months; if 6MWD <50 m gain, switch to ambrisentan.'
+              },
+              { 
+                treatment: 'Initiate sildenafil (20 mg TID) if CCBs fail', 
+                evidenceLevel: 'Class IIa, Level B', 
+                components: ['sildenafil'], 
+                riskLevel: 'Intermediate',
+                sideEffects: 'Side Effects: Headache, flushing. Monitor: Blood pressure. Red Flags: Vision changes; urgent evaluation.',
+                nextSteps: 'Reassess 3 months; if no response, add macitentan for dual therapy.'
+              }
+            ],
+            isPAH: true
+          },
+          'Non-Vasoreactive Group 1 PAH - Low Risk': {
+            recommendations: [
+              { 
+                treatment: 'Initiate macitentan (10 mg daily)', 
+                evidenceLevel: 'Class I, Level A', 
+                components: ['macitentan'], 
+                riskLevel: 'Low', 
+                titration: 'Start 10 mg daily; monitor LFTs monthly',
+                sideEffects: 'Side Effects: Anemia, nasopharyngitis. Monitor: Monthly LFTs, hemoglobin. Red Flags: Hemoglobin <10 g/dL; evaluate anemia.',
+                nextSteps: 'Reassess 6 months; if 6MWD <50 m gain or NYHA worsens, add tadalafil for dual therapy.'
+              },
+              { 
+                treatment: 'Initiate sildenafil (20 mg TID)', 
+                evidenceLevel: 'Class I, Level A', 
+                components: ['sildenafil'], 
+                riskLevel: 'Low', 
+                titration: 'Start 20 mg TID; may adjust based on tolerability',
+                sideEffects: 'Side Effects: Headache, flushing. Monitor: Blood pressure. Red Flags: Vision changes; urgent evaluation.',
+                nextSteps: 'Reassess 6 months; if no response, add macitentan for dual therapy.'
+              },
+              { 
+                treatment: 'Initiate ambrisentan (5–10 mg daily)', 
+                evidenceLevel: 'Class I, Level A', 
+                components: ['ambrisentan'], 
+                riskLevel: 'Low', 
+                titration: 'Start 5 mg daily, may increase to 10 mg after 4 weeks',
+                sideEffects: 'Side Effects: Peripheral edema, nasal congestion. Monitor: Monthly LFTs. Red Flags: Severe edema; assess heart failure.',
+                nextSteps: 'Reassess 6 months; if 6MWD <50 m gain, add sildenafil for dual therapy.'
+              }
+            ],
+            isPAH: true
+          },
+          'Non-Vasoreactive Group 1 PAH - Intermediate Risk': {
+            recommendations: [
+              { 
+                treatment: 'Initiate dual therapy: macitentan (10 mg daily) + tadalafil (40 mg daily)', 
+                evidenceLevel: 'Class I, Level A', 
+                components: ['macitentan', 'tadalafil'], 
+                riskLevel: 'Intermediate', 
+                titration: 'Macitentan: Start 10 mg daily; Tadalafil: Start 20 mg daily, increase to 40 mg over 1 week',
+                sideEffects: 'Side Effects: Anemia (macitentan), headache (tadalafil). Monitor: Monthly LFTs, hemoglobin, blood pressure. Red Flags: LFTs >3x ULN or severe headache; consult specialist.',
+                nextSteps: 'Reassess 3 months; if 6MWD <50 m gain or NT-proBNP rises, add epoprostenol for triple therapy.'
+              },
+              { 
+                treatment: 'Initiate ambrisentan (5–10 mg daily) + sildenafil (20 mg TID)', 
+                evidenceLevel: 'Class I, Level A', 
+                components: ['ambrisentan', 'sildenafil'], 
+                riskLevel: 'Intermediate', 
+                titration: 'Ambrisentan: Start 5 mg daily, may increase to 10 mg; Sildenafil: Start 20 mg TID',
+                sideEffects: 'Side Effects: Edema (ambrisentan), flushing (sildenafil). Monitor: Monthly LFTs, blood pressure. Red Flags: Severe edema or vision changes; urgent evaluation.',
+                nextSteps: 'Reassess 3 months; if no response, add treprostinil for triple therapy.'
+              },
+              { 
+                treatment: 'Initiate selexipag (200–1600 µg BID)', 
+                evidenceLevel: 'Class IIa, Level B', 
+                components: ['selexipag'], 
+                riskLevel: 'Intermediate', 
+                titration: 'Start 200 µg BID, up-titrate to 1600 µg BID over 8 weeks',
+                sideEffects: 'Side Effects: Headache, diarrhea. Monitor: Titration tolerance, blood pressure. Red Flags: Intolerable side effects; consider dose reduction.',
+                nextSteps: 'Reassess 3 months; if 6MWD <50 m gain, add macitentan + tadalafil.'
+              }
+            ],
+            isPAH: true
+          },
+          'Non-Vasoreactive Group 1 PAH - High Risk': {
+            recommendations: [
+              { 
+                treatment: 'Initiate triple therapy: macitentan (10 mg daily) + tadalafil (40 mg daily) + epoprostenol (IV, dose titrated)' + transplantNote, 
+                evidenceLevel: 'Class I, Level B', 
+                components: ['macitentan', 'tadalafil', 'epoprostenol'], 
+                riskLevel: 'High', 
+                titration: 'Macitentan: Start 10 mg daily; Tadalafil: Start 20 mg daily, increase to 40 mg; Epoprostenol: Start 2–4 ng/kg/min IV, titrate to 20–40 ng/kg/min',
+                sideEffects: 'Side Effects: Anemia (macitentan), headache (tadalafil), flushing, jaw pain (epoprostenol). Monitor: Monthly LFTs, hemoglobin, vital signs, infusion site daily. Red Flags: LFTs >3x ULN or infusion site infection; urgent specialist consult.',
+                nextSteps: 'Reassess 1 month; if no improvement or NYHA IV persists, confirm transplant referral, consider clinical trial.'
+              },
+              { 
+                treatment: 'Initiate dual therapy: macitentan (10 mg daily) + tadalafil (40 mg daily)' + transplantNote, 
+                evidenceLevel: 'Class I, Level A', 
+                components: ['macitentan', 'tadalafil'], 
+                riskLevel: 'High', 
+                titration: 'Macitentan: Start 10 mg daily; Tadalafil: Start 20 mg daily, increase to 40 mg',
+                sideEffects: 'Side Effects: Anemia (macitentan), headache (tadalafil). Monitor: Monthly LFTs, hemoglobin, blood pressure. Red Flags: LFTs >3x ULN or severe headache; consult specialist.',
+                nextSteps: 'Reassess 1 month; if 6MWD <50 m gain, add epoprostenol for triple therapy.'
+              },
+              { 
+                treatment: 'Initiate epoprostenol (IV, dose titrated)' + transplantNote, 
+                evidenceLevel: 'Class I, Level B', 
+                components: ['epoprostenol'], 
+                riskLevel: 'High', 
+                titration: 'Start 2–4 ng/kg/min IV, titrate to 20–40 ng/kg/min based on response',
+                sideEffects: 'Side Effects: Flushing, jaw pain, infusion site reactions. Monitor: Vital signs, infusion site daily. Red Flags: Infusion site infection; urgent evaluation.',
+                nextSteps: 'Reassess 1 month; if no response, add macitentan + tadalafil, confirm transplant referral.'
+              },
+              { 
+                treatment: 'Initiate treprostinil (subcutaneous or IV)' + transplantNote, 
+                evidenceLevel: 'Class IIb, Level C', 
+                components: ['treprostinil'], 
+                riskLevel: 'High', 
+                titration: 'Start 1.25 ng/kg/min, titrate to 20–40 ng/kg/min over weeks',
+                sideEffects: 'Side Effects: Infusion site pain, nausea. Monitor: Infusion site, vital signs. Red Flags: Severe site reactions; consider delivery route change.',
+                nextSteps: 'Reassess 1 month; if no improvement, switch to epoprostenol, confirm transplant referral.'
+              }
+            ],
+            isPAH: true
+          },
+          'Operable CTEPH': {
+            recommendations: [
+              { 
+                treatment: 'Perform pulmonary endarterectomy with lifelong anticoagulation (e.g., warfarin, INR 2–3)', 
+                evidenceLevel: 'Class I, Level B', 
+                components: ['pulmonary endarterectomy', 'warfarin'], 
+                riskLevel: 'N/A',
+                sideEffects: 'Side Effects: Bleeding (warfarin). Monitor: INR monthly. Red Flags: Major bleeding; urgent reversal.',
+                nextSteps: 'Reassess 3 months post-surgery; if PH persists, consider riociguat.'
+              },
+              { 
+                treatment: 'Initiate apixaban' + getDoseAdjustment('apixaban', inputs.egfr) + ' as alternative anticoagulation', 
+                evidenceLevel: 'Class IIa, Level C', 
+                components: ['apixaban'], 
+                riskLevel: 'N/A',
+                sideEffects: 'Side Effects: Bleeding. Monitor: Renal function, signs of bleeding. Red Flags: Major bleeding; urgent reversal.',
+                nextSteps: 'Reassess 3 months; if PH persists, add riociguat.'
+              }
+            ],
+            isPAH: true
+          },
+          'Inoperable CTEPH': {
+            recommendations: [
+              { 
+                treatment: 'Initiate riociguat' + getDoseAdjustment('riociguat', inputs.egfr) + ' with lifelong anticoagulation (e.g., apixaban' + getDoseAdjustment('apixaban', inputs.egfr) + ')', 
+                evidenceLevel: 'Class I, Level A', 
+                components: ['riociguat', 'apixaban'], 
+                riskLevel: 'N/A',
+                sideEffects: 'Side Effects: Hypotension (riociguat), bleeding (apixaban). Monitor: Blood pressure, renal function. Red Flags: Severe hypotension; adjust dose.',
+                nextSteps: 'Reassess 3 months; if 6MWD <50 m gain, consider bosentan or sildenafil.'
+              },
+              { 
+                treatment: 'Initiate bosentan (125 mg BID)', 
+                evidenceLevel: 'Class IIb, Level C', 
+                components: ['bosentan'], 
+                riskLevel: 'N/A',
+                sideEffects: 'Side Effects: Hepatotoxicity, anemia. Monitor: Monthly LFTs, hemoglobin. Red Flags: LFTs >3x ULN; discontinue.',
+                nextSteps: 'Reassess 3 months; if no response, switch to riociguat.'
+              },
+              { 
+                treatment: 'Initiate sildenafil (20 mg TID)', 
+                evidenceLevel: 'Class IIb, Level C', 
+                components: ['sildenafil'], 
+                riskLevel: 'N/A',
+                sideEffects: 'Side Effects: Headache, flushing. Monitor: Blood pressure. Red Flags: Vision changes; urgent evaluation.',
+                nextSteps: 'Reassess 3 months; if no response, add riociguat.'
+              }
+            ],
+            isPAH: true
+          },
+          'Left Heart Disease': {
+            recommendations: [
+              { 
+                treatment: 'Optimize left heart disease treatment (e.g., beta-blockers, ACE inhibitors, iSGLT2 inhibitors)', 
+                evidenceLevel: 'Class I, Level A', 
+                components: ['beta-blockers', 'ACE inhibitors', 'iSGLT2 inhibitors'], 
+                riskLevel: 'N/A',
+                sideEffects: 'Side Effects: Hypotension, renal impairment. Monitor: Blood pressure, renal function. Red Flags: Worsening renal function; adjust dose.',
+                nextSteps: 'Reassess 3 months; optimize heart failure therapy per guidelines.'
+              }
+            ],
+            isPAH: false
+          },
+          'Lung Disease': {
+            recommendations: [
+              { 
+                treatment: 'Optimize lung disease treatment (e.g., oxygen therapy, bronchodilators)', 
+                evidenceLevel: 'Class I, Level B', 
+                components: ['oxygen therapy', 'bronchodilators'], 
+                riskLevel: 'N/A',
+                sideEffects: 'Side Effects: Dry mouth (bronchodilators). Monitor: Oxygen saturation. Red Flags: Worsening hypoxia; escalate therapy.',
+                nextSteps: 'Reassess 3 months; optimize lung disease management.'
+              }
+            ],
+            isPAH: false
+          }
+        };
+
+        let recommendations = [];
+        let scenario = '';
+        if (inputs.pulmonaryHypertensionType === 'Group 1 PAH (Idiopathic or Drug/Toxin-Induced)') {
+          if (inputs.vasoreactivity === 'Vasoreactive') {
+            scenario = 'Vasoreactive Group 1 PAH';
+          } else {
+            scenario = `Non-Vasoreactive Group 1 PAH - ${riskLevel} Risk`;
+          }
+        } else if (inputs.pulmonaryHypertensionType === 'Chronic Thromboembolic Pulmonary Hypertension') {
+          scenario = inputs.operability === 'Operable' ? 'Operable CTEPH' : 'Inoperable CTEPH';
+        } else if (inputs.pulmonaryHypertensionType === 'Pulmonary Arterial Hypertension Due to Left Heart Disease') {
+          scenario = 'Left Heart Disease';
+        } else if (inputs.pulmonaryHypertensionType === 'Pulmonary Arterial Hypertension Due to Lung Diseases and/or Hypoxia') {
+          scenario = 'Lung Disease';
+        } else {
+          scenario = inputs.pulmonaryHypertensionType === 'Pulmonary Arterial Hypertension Due to Left Heart Disease' ? 'Left Heart Disease' : 'Lung Disease';
+        }
+
+        console.log('Selected scenario:', scenario);
+        const recommendation = recommendationMap[scenario] || recommendationMap['Lung Disease'];
+        const allRecommendations = recommendation.recommendations || [];
+
+        recommendations = allRecommendations.map(rec => {
+          const contraindication = rec.components.map(comp => checkContraindications(comp, inputs)).filter(c => c).join('; ');
+          console.log(`Treatment: ${rec.treatment}, Contraindication: ${contraindication || 'None'}, Evidence: ${rec.evidenceLevel}, Risk: ${rec.riskLevel}, SideEffects: ${rec.sideEffects}, NextSteps: ${rec.nextSteps}`);
+          return { ...rec, contraindication };
+        }).filter(rec => !rec.contraindication);
+
+        excludedTherapies = allRecommendations
+          .map(rec => ({
+            treatment: rec.treatment,
+            evidenceLevel: 'Class III, Level C',
+            contraindication: rec.components.map(comp => checkContraindications(comp, inputs)).filter(c => c).join('; '),
+            riskLevel: rec.riskLevel
+          }))
+          .filter(rec => rec.contraindication);
+
+        recommendations.sort((a, b) => {
+          const classOrder = { 'Class I': 1, 'Class IIa': 2, 'Class IIb': 3, 'Class III': 4 };
+          const levelOrder = { 'Level A': 1, 'Level B': 2, 'Level C': 3 };
+          const aClass = a.evidenceLevel.split(',')[0].trim();
+          const bClass = b.evidenceLevel.split(',')[0].trim();
+          const aLevel = a.evidenceLevel.split(',')[1].trim();
+          const bLevel = b.evidenceLevel.split(',')[1].trim();
+          return classOrder[aClass] - classOrder[bClass] || levelOrder[aLevel] - levelOrder[bLevel];
+        });
+
+        const nextStepsSummary = isRiskApplicable ? {
+          Low: 'Reassess 6 months; if 6MWD <50 m gain or NYHA worsens, escalate to dual therapy (e.g., macitentan + tadalafil).',
+          Intermediate: 'Reassess 3 months; if 6MWD <50 m gain or NT-proBNP rises, escalate to triple therapy (e.g., add epoprostenol).',
+          High: 'Reassess 1 month; if no improvement or NYHA IV persists, confirm transplant referral, consider clinical trial.'
+        }[riskLevel] : 'Follow underlying condition guidelines.';
+
+        console.log('Final recommendations:', recommendations);
+        console.log('Excluded therapies:', excludedTherapies);
+        console.log('Next steps summary:', nextStepsSummary);
+
+        const isPAH = recommendation.isPAH;
+
+        return { recommendations, riskAssessment, contraindications, excludedTherapies, clinicalAction, followUp, estimatedOutcomes, isPAH, warning, riskLevel, nextStepsSummary };
+      };
+
+      const handleInputChange = (id, value) => {
+        setInputs(prev => {
+          const newInputs = { ...prev };
+          if (id.startsWith('comorbidities.')) {
+            const key = id.split('.')[1];
+            newInputs.comorbidities[key] = value;
+          } else {
+            newInputs[id] = id === 'nyhaClass' || id === 'pulmonaryHypertensionType' || id === 'vasoreactivity' || id === 'operability' ? value : value ? Number(value) : null;
+          }
+          return newInputs;
+        });
+
+        setValidationErrors(prev => ({ ...prev, [id]: validateInput(id, value) }));
+        setRiskWarnings(prev => ({ ...prev, [id]: checkRiskWarning(id, id === 'nyhaClass' ? value : Number(value) || null) }));
+      };
+
+      const handleLoadPreset = () => {
+        console.log('Loading preset');
+        setInputs(presetData);
+        const newValidationErrors = {};
+        const newRiskWarnings = {};
+        Object.keys(presetData).forEach(key => {
+          if (key !== 'comorbidities') {
+            newValidationErrors[key] = validateInput(key, presetData[key]);
+            newRiskWarnings[key] = checkRiskWarning(key, key === 'nyhaClass' ? presetData[key] : Number(presetData[key]) || null);
+          }
+        });
+        setValidationErrors(newValidationErrors);
+        setRiskWarnings(newRiskWarnings);
+        setResult(null);
+        setShowDetails(false);
+        setExplanationVisible(null);
+      };
+
+      const handleAnalyze = () => {
+        console.log('Analyze clicked');
+        const result = calculateRecommendation(inputs);
+        if (result) {
+          setResult(result);
+          setShowDetails(false);
+          setExplanationVisible(null);
+          if (result.contraindications.some(c => c.includes('Critical')) || result.excludedTherapies.length > 0) {
+            setShowModal(true);
+          }
+          resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }
+      };
+
+      const handleReset = () => {
+        console.log('Reset clicked');
+        setInputs(initialInputs);
+        setValidationErrors({});
+        setRiskWarnings({});
+        setResult(null);
+        setShowDetails(false);
+        setShowModal(false);
+        setExplanationVisible(null);
+      };
+
+      useEffect(() => {
+        if (result) {
+          resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }
+      }, [result]);
+
+      return (
+        <div>
+          <div className="card m-1">
+            <div className="input-grid">
+              {[
+                { id: 'age', label: 'Age (years)', type: 'number', min: 18, max: 120, tooltip: 'Patient age' },
+                { id: 'egfr', label: 'eGFR (mL/min/1.73m²)', type: 'number', min: 0, max: 150, tooltip: 'Renal function' },
+                { id: 'meanPulmonaryArterialPressure', label: 'mPAP (mmHg)', type: 'number', min: 20, max: 100, tooltip: 'Mean pulmonary artery pressure' },
+                { id: 'pulmonaryVascularResistance', label: 'PVR (WU)', type: 'number', min: 0, max: 50, tooltip: 'Pulmonary vascular resistance' },
+                { id: 'systolicBloodPressure', label: 'SBP (mmHg)', type: 'number', min: 50, max: 250, tooltip: 'Systolic blood pressure' },
+                { id: 'heartRate', label: 'HR (bpm)', type: 'number', min: 30, max: 200, tooltip: 'Resting heart rate' },
+                { id: 'rightAtrialPressure', label: 'RAP (mmHg) (Optional)', type: 'number', min: 0, max: 50, optional: true, tooltip: 'Right atrial pressure' },
+                { id: 'cardiacIndex', label: 'CI (L/min/m²) (Optional)', type: 'number', min: 0, max: 10, optional: true, tooltip: 'Cardiac index' },
+                { id: 'mixedVenousOxygenSaturation', label: 'SvO2 (%) (Optional)', type: 'number', min: 0, max: 100, optional: true, tooltip: 'Mixed venous O2 saturation' },
+                { id: 'nyhaClass', label: 'NYHA Class', options: ['I', 'II', 'III', 'IV'], tooltip: 'Functional limitation' },
+                { id: 'pulmonaryHypertensionType', label: 'PH Type', options: [
+                  'Group 1 PAH (Idiopathic or Drug/Toxin-Induced)',
+                  'Pulmonary Arterial Hypertension Due to Left Heart Disease',
+                  'Pulmonary Arterial Hypertension Due to Lung Diseases and/or Hypoxia',
+                  'Chronic Thromboembolic Pulmonary Hypertension'
+                ], tooltip: 'Etiology of PH' },
+                { id: 'sixMinuteWalkDistance', label: '6MWD (m)', type: 'number', min: 0, max: 1000, tooltip: 'Exercise capacity' },
+                { id: 'ntProBnp', label: 'NT-proBNP (pg/mL)', type: 'number', min: 0, max: 10000, tooltip: 'Heart failure biomarker' },
+              ].map(field => (
+                <div key={field.id} className="tooltip">
+                  <label className={`block text-sm font-medium ${field.optional ? '' : 'required'}`} htmlFor={field.id}>{field.label}</label>
+                  {field.options ? (
+                    <select
+                      id={field.id}
+                      value={inputs[field.id]}
+                      onChange={(e) => handleInputChange(field.id, e.target.value)}
+                      className={`select ${riskWarnings[field.id]?.level === 'critical' ? 'select-critical' : riskWarnings[field.id]?.level === 'caution' ? 'select-caution' : ''}`}
+                      required={!field.optional}
+                    >
+                      <option value="">Select</option>
+                      {field.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+                    </select>
+                  ) : (
+                    <input
+                      id={field.id}
+                      type={field.type}
+                      value={inputs[field.id] ?? ''}
+                      onChange={(e) => handleInputChange(field.id, e.target.value)}
+                      className={`input ${field.optional ? 'input-optional' : ''} ${riskWarnings[field.id]?.level === 'critical' ? 'input-critical' : riskWarnings[field.id]?.level === 'caution' ? 'input-caution' : ''}`}
+                      min={field.min}
+                      max={field.max}
+                      required={!field.optional}
+                    />
+                  )}
+                  {validationErrors[field.id] ? (
+                    <p className="error">{validationErrors[field.id]}</p>
+                  ) : riskWarnings[field.id] ? (
+                    <div>
+                      <p className={`warning-${riskWarnings[field.id].level}`}>
+                        {riskWarnings[field.id].message}
+                        <span className="why-link" onClick={() => setExplanationVisible(explanationVisible === field.id ? null : field.id)}>
+                          Why?
+                        </span>
+                      </p>
+                      {explanationVisible === field.id && <div className="explanation">{riskWarnings[field.id].explanation}</div>}
+                    </div>
+                  ) : null}
+                  <span className="tooltiptext">{field.tooltip}</span>
+                </div>
+              ))}
+              {inputs.pulmonaryHypertensionType === 'Group 1 PAH (Idiopathic or Drug/Toxin-Induced)' && (
+                <div className="tooltip">
+                  <label className="block text-sm font-medium required">Vasoreactivity</label>
+                  <div className="radio-group">
+                    {['Vasoreactive', 'Non-Vasoreactive'].map(opt => (
+                      <label key={opt} className="radio-label">
+                        <input
+                          type="radio"
+                          name="vasoreactivity"
+                          value={opt}
+                          checked={inputs.vasoreactivity === opt}
+                          onChange={(e) => handleInputChange('vasoreactivity', e.target.value)}
+                          className="radio-input"
+                          required
+                        />
+                        {opt}
+                      </label>
+                    ))}
+                  </div>
+                  {validationErrors.vasoreactivity && <p className="error">{validationErrors.vasoreactivity}</p>}
+                  <span className="tooltiptext">Response to vasodilator testing</span>
+                </div>
+              )}
+              {inputs.pulmonaryHypertensionType === 'Chronic Thromboembolic Pulmonary Hypertension' && (
+                <div className="tooltip">
+                  <label className="block text-sm font-medium required">Operability</label>
+                  <div className="radio-group">
+                    {['Operable', 'Inoperable'].map(opt => (
+                      <label key={opt} className="radio-label">
+                        <input
+                          type="radio"
+                          name="operability"
+                          value={opt}
+                          checked={inputs.operability === opt}
+                          onChange={(e) => handleInputChange('operability', e.target.value)}
+                          className="radio-input"
+                          required
+                        />
+                        {opt}
+                      </label>
+                    ))}
+                  </div>
+                  {validationErrors.operability && <p className="error">{validationErrors.operability}</p>}
+                  <span className="tooltiptext">Surgical operability for CTEPH</span>
+                </div>
+              )}
+            </div>
+            <div className="mt-3">
+              <label className="block text-sm font-medium">Comorbidities</label>
+              <div className="grid grid-cols-2 gap-2 mt-2 sm:grid-cols-2">
+                {[
+                  { id: 'comorbidities.liverDisease', label: 'Liver Disease', tooltip: 'Contraindicates bosentan' },
+                  { id: 'comorbidities.pregnancy', label: 'Pregnancy', tooltip: 'Contraindicates ERAs' },
+                ].map(com => (
+                  <label key={com.id} className="flex items-center text-sm tooltip">
+                    <input
+                      type="checkbox"
+                      checked={inputs.comorbidities[com.id.split('.')[1]]}
+                      onChange={(e) => handleInputChange(com.id, e.target.checked)}
+                      className="h-4 w-4 mr-1"
+                    />
+                    {com.label}
+                    <span className="tooltiptext">{com.tooltip}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-gray-600 mt-2">* Required for GDMT; optional fields (RAP, CI, SvO2) enhance risk accuracy.</p>
+            </div>
+            <div className="sticky-analyze flex space-x-3 justify-center mt-3">
+              <button onClick={handleLoadPreset} className="preset-button">Load Preset</button>
+              <button onClick={handleAnalyze} className="analyze-button">Analyze</button>
+              <button onClick={handleReset} className="reset-button">Reset</button>
+            </div>
+          </div>
+          {result && (
+            <div className="card m-1 mt-1" ref={resultsSectionRef}>
+              <h2 className="section-title">PAH Therapy Recommendations</h2>
+              {result.warning.includes('Critical') && (
+                <div className="alert-critical">
+                  <strong>Critical Warning:</strong> {result.warning}
+                </div>
+              )}
+              {result.isPAH && result.recommendations.length > 0 ? (
+                <div className="mb-2">
+                  <div className="risk-label">Recommended for {result.riskLevel} Risk:</div>
+                  {result.recommendations.map((rec, index) => (
+                    <div key={`rec-${index}`} className={`recommendation-box ${getRecommendationClass(rec.evidenceLevel)}`}>
+                      <p>{rec.treatment} ({rec.evidenceLevel})</p>
+                      {rec.titration && <p className="titration-note">Titration: {rec.titration}</p>}
+                      {rec.sideEffects && <p className="side-effects-note">{rec.sideEffects}</p>}
+                      {rec.nextSteps && <p className="next-steps-note">Next Steps: {rec.nextSteps}</p>}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-sm">No PAH-specific therapy recommended for this PH type.</p>
+              )}
+              {result.excludedTherapies.length > 0 && (
+                <div className="mb-2">
+                  <h3 className="text-sm font-bold">Excluded Therapies</h3>
+                  {result.excludedTherapies.map((exc, index) => (
+                    <div key={`exc-${index}`} className="recommendation-box class-iii">
+                      <p>{exc.treatment} ({exc.evidenceLevel}) - Excluded: {exc.contraindication}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {result.nextStepsSummary && result.isPAH && (
+                <div className="next-steps-section">
+                  <h3>Therapy Escalation Summary</h3>
+                  <p>{result.nextStepsSummary}</p>
+                </div>
+              )}
+              <button
+                onClick={() => setShowDetails(!showDetails)}
+                className="toggle-button mb-2"
+              >
+                {showDetails ? 'Hide Details' : 'Show Details'}
+              </button>
+              {showDetails && (
+                <div className="mb-2">
+                  {result.riskAssessment && (
+                    <div className="mb-2">
+                      <h3 className="text-sm font-bold">Risk Assessment</h3>
+                      <p className="text-sm">REVEAL Lite 2: {result.riskAssessment.reveal.riskLevel} (Score: {result.riskAssessment.reveal.score})</p>
+                      <p className="text-sm">COMPERA 2.0: {result.riskAssessment.compera.riskLevel}{result.riskAssessment.compera.missingData ? ' (Incomplete data)' : ''}</p>
+                    </div>
+                  )}
+                  {result.contraindications.length > 0 && (
+                    <div className="mb-2">
+                      <h3 className="text-sm font-bold">Contraindications</h3>
+                      <ul className="text-sm list-disc pl-4">
+                        {result.contraindications.map((c, index) => <li key={`contra-${index}`}>{c}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                  <div className="mb-2">
+                    <h3 className="text-sm font-bold">Clinical Action</h3>
+                    <p className="text-sm">{result.clinicalAction}</p>
+                  </div>
+                  <div className="mb-2">
+                    <h3 className="text-sm font-bold">Follow-Up</h3>
+                    <p className="text-sm">{result.followUp}</p>
+                  </div>
+                  <div className="mb-2">
+                    <h3 className="text-sm font-bold">Estimated Outcomes</h3>
+                    <p className="text-sm">{result.estimatedOutcomes}</p>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          {showModal && (
+            <div className="modal">
+              <div className="modal-content">
+                <h3 className="text-lg font-bold mb-2" id="modal-title">Critical Contraindication Warning</h3>
+                <p className="text-sm mb-2" id="modal-description">{result.warning}</p>
+                {result.excludedTherapies.length > 0 && (
+                  <div className="mb-2">
+                    <h4 className="text-sm font-bold">Excluded Therapies:</h4>
+                    <ul className="text-sm list-disc pl-4">
+                      {result.excludedTherapies.map((exc, index) => (
+                        <li key={`modal-exc-${index}`}>{exc.treatment}: {exc.contraindication}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <button onClick={() => setShowModal(false)} className="modal-button">Close</button>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<PAHGDMT />);
+  </script>
+</body>
+</html>
